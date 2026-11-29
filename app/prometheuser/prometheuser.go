@@ -24,8 +24,12 @@ var (
 		Name: "darkbot_guilds_channels_gauge",
 		Help: "The total number of channels used per guild",
 	}, []string{"guild_name", "channel_id"})
-	memberCountPerGuilds *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "darkbot_guilds_members_count",
+	guildAppriximateMembersCount *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "darkbot_guilds_members_approximate_total_count",
+		Help: "Member count per guild",
+	}, []string{"guild_name"})
+	guildAppriximatePressenceCount *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "darkbot_guilds_pressence_approximate_count",
 		Help: "Member count per guild",
 	}, []string{"guild_name"})
 
@@ -60,7 +64,8 @@ func init() {
 		}, newreg)
 	reg.MustRegister(
 		channelsPerGuilds,
-		memberCountPerGuilds,
+		guildAppriximateMembersCount,
+		guildAppriximatePressenceCount,
 		listenerAllowedOperations,
 		ListenerKindOperation,
 		viewerOperations,
@@ -80,9 +85,6 @@ func init() {
 
 func ChannelsPerGuild(GuildID string, ChannelID string) prometheus.Gauge {
 	return channelsPerGuilds.WithLabelValues(GuildID, ChannelID)
-}
-func MemberCountPerGuild(GuildID string) prometheus.Gauge {
-	return memberCountPerGuilds.WithLabelValues(GuildID)
 }
 func ListenerIsAllowedOperations(GuildID string, ChannelID string, Error error, command string) prometheus.Counter {
 	var StrError string
@@ -118,13 +120,16 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 	channelIDs, _ := channels.List()
 	var channels_count_by_guild map[string]map[string]int = make(map[string]map[string]int)
 	var members_count_by_guild map[string]int = make(map[string]int)
+	var pressence_count_by_guild map[string]int = make(map[string]int)
+
 	for _, channel := range channelIDs {
 		_, err := dg.GetLatestMessages(channel)
 		logus.Log.CheckError(err, "prometheuser: unable to get msgs")
 
 		if ch, err := dg.GetDiscordSession().Channel(string(channel)); err == nil {
 			if guild, err := dg.GetDiscordSession().GuildWithCounts(ch.GuildID); err == nil {
-				members_count_by_guild[guild.Name] = guild.MemberCount
+				members_count_by_guild[guild.Name] = guild.ApproximateMemberCount
+				pressence_count_by_guild[guild.Name] = guild.ApproximatePresenceCount
 			}
 			if guild, err := dg.GetDiscordSession().Guild(ch.GuildID); err == nil {
 				addMapGuildChannelValue(channels_count_by_guild, guild.Name, string(channel), 1)
@@ -144,9 +149,13 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 		}
 	}
 
-	memberCountPerGuilds.Reset()
+	guildAppriximateMembersCount.Reset()
 	for guild_name, member_count := range members_count_by_guild {
-		MemberCountPerGuild(guild_name).Set(float64(member_count))
+		guildAppriximateMembersCount.WithLabelValues(guild_name).Set(float64(member_count))
+	}
+	guildAppriximatePressenceCount.Reset()
+	for guild_name, member_count := range pressence_count_by_guild {
+		guildAppriximatePressenceCount.WithLabelValues(guild_name).Set(float64(member_count))
 	}
 }
 
