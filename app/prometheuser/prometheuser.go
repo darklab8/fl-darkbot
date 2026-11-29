@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/bwmarrin/discordgo"
 	"github.com/darklab8/fl-darkbot/app/configurator"
 	"github.com/darklab8/fl-darkbot/app/discorder"
 	"github.com/darklab8/fl-darkbot/app/settings"
@@ -116,21 +117,46 @@ func addMapGuildChannelValue(a_map map[string]map[string]int, guild string, chan
 	guild_map[channel_id] += value
 }
 
+func listAllGuilds(s *discordgo.Session) ([]*discordgo.UserGuild, error) {
+	var all []*discordgo.UserGuild
+	afterID := ""
+	for {
+		// limit max is 200
+		page, err := s.UserGuilds(200, "", afterID, true) // true = with_counts
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < 200 {
+			break
+		}
+		afterID = page[len(page)-1].ID
+	}
+	return all, nil
+}
+
 func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) {
-	channelIDs, _ := channels.List()
-	var channels_count_by_guild map[string]map[string]int = make(map[string]map[string]int)
 	var members_count_by_guild map[string]int = make(map[string]int)
 	var pressence_count_by_guild map[string]int = make(map[string]int)
+	var channels_count_by_guild map[string]map[string]int = make(map[string]map[string]int)
+
+	guilds, err := listAllGuilds(dg.GetDiscordSession())
+	if !logus.Log.CheckError(err, "unable to get all guilds") {
+		for _, guild := range guilds {
+			if guild, err := dg.GetDiscordSession().GuildWithCounts(guild.ID); err == nil {
+				members_count_by_guild[guild.Name] = guild.ApproximateMemberCount
+				pressence_count_by_guild[guild.Name] = guild.ApproximatePresenceCount
+			}
+		}
+	}
+
+	channelIDs, _ := channels.List()
 
 	for _, channel := range channelIDs {
 		_, err := dg.GetLatestMessages(channel)
 		logus.Log.CheckError(err, "prometheuser: unable to get msgs")
 
 		if ch, err := dg.GetDiscordSession().Channel(string(channel)); err == nil {
-			if guild, err := dg.GetDiscordSession().GuildWithCounts(ch.GuildID); err == nil {
-				members_count_by_guild[guild.Name] = guild.ApproximateMemberCount
-				pressence_count_by_guild[guild.Name] = guild.ApproximatePresenceCount
-			}
 			if guild, err := dg.GetDiscordSession().Guild(ch.GuildID); err == nil {
 				addMapGuildChannelValue(channels_count_by_guild, guild.Name, string(channel), 1)
 			}
