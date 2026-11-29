@@ -20,41 +20,37 @@ import (
 )
 
 var (
-	channelsPerGuilds *prometheus.GaugeVec
+	channelsPerGuilds *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "darkbot_guilds_channels_gauge",
+		Help: "The total number of channels used per guild",
+	}, []string{"guild_name", "channel_id"})
+	memberCountPerGuilds *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "darkbot_guilds_members_count",
+		Help: "Member count per guild",
+	}, []string{"guild_name"})
 
-	listenerAllowedOperations *prometheus.CounterVec
-	ListenerKindOperation     *prometheus.CounterVec
+	listenerAllowedOperations *prometheus.CounterVec = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "darkbot_listener_allowed_requests_count",
+		Help: "Requests incoming to listener from Discord. Contains error if not allowed",
+	}, []string{"guild_name", "channel_id", "error", "command"})
+	ListenerKindOperation *prometheus.CounterVec = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "darkbot_listener_kind_operation",
+		Help: "Which commands are invoked",
+	}, []string{"channel_id", "command"})
 
-	viewerOperations *prometheus.CounterVec
+	viewerOperations *prometheus.CounterVec = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "darkbot_viewer_requests_count",
+		Help: "Requests sent by viewer to handle table renderings. Contain error if smth went wrong",
+	}, []string{"guild_name", "channel_id", "error"})
 
-	upTime prometheus.Counter
+	upTime prometheus.Counter = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "darkbot_uptime_seconds",
+		Help: "Uptime in seconds",
+	})
 )
 
 func init() {
 	// Create non-global registry.
-
-	channelsPerGuilds = promauto.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "darkbot_guilds_channels_gauge",
-		Help: "The total number of channels used per guild",
-	}, []string{"guild_name", "channel_id"})
-
-	listenerAllowedOperations = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "darkbot_listener_allowed_requests_count",
-		Help: "Requests incoming to listener from Discord. Contains error if not allowed",
-	}, []string{"guild_name", "channel_id", "error", "command"})
-	ListenerKindOperation = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "darkbot_listener_kind_operation",
-		Help: "Which commands are invoked",
-	}, []string{"channel_id", "command"})
-	viewerOperations = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "darkbot_viewer_requests_count",
-		Help: "Requests sent by viewer to handle table renderings. Contain error if smth went wrong",
-	}, []string{"guild_name", "channel_id", "error"})
-	upTime = promauto.NewGauge(prometheus.GaugeOpts{
-		Name: "darkbot_uptime_seconds",
-		Help: "Uptime in seconds",
-	})
-
 	newreg := prometheus.NewRegistry()
 	reg := prometheus.WrapRegistererWith(
 		prometheus.Labels{
@@ -64,6 +60,7 @@ func init() {
 		}, newreg)
 	reg.MustRegister(
 		channelsPerGuilds,
+		memberCountPerGuilds,
 		listenerAllowedOperations,
 		ListenerKindOperation,
 		viewerOperations,
@@ -83,6 +80,9 @@ func init() {
 
 func ChannelsPerGuild(GuildID string, ChannelID string) prometheus.Gauge {
 	return channelsPerGuilds.WithLabelValues(GuildID, ChannelID)
+}
+func MemberCountPerGuild(GuildID string) prometheus.Gauge {
+	return memberCountPerGuilds.WithLabelValues(GuildID)
 }
 func ListenerIsAllowedOperations(GuildID string, ChannelID string, Error error, command string) prometheus.Counter {
 	var StrError string
@@ -117,12 +117,14 @@ func addMapGuildChannelValue(a_map map[string]map[string]int, guild string, chan
 func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) {
 	channelIDs, _ := channels.List()
 	var channels_count_by_guild map[string]map[string]int = make(map[string]map[string]int)
+	var members_count_by_guild map[string]int = make(map[string]int)
 	for _, channel := range channelIDs {
 		_, err := dg.GetLatestMessages(channel)
 		logus.Log.CheckError(err, "prometheuser: unable to get msgs")
 
 		if ch, err := dg.GetDiscordSession().Channel(string(channel)); err == nil {
 			if guild, err := dg.GetDiscordSession().Guild(ch.GuildID); err == nil {
+				members_count_by_guild[guild.Name] = guild.MemberCount
 				addMapGuildChannelValue(channels_count_by_guild, guild.Name, string(channel), 1)
 			}
 		}
@@ -138,6 +140,11 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 		for channel_id, count := range channels {
 			ChannelsPerGuild(guild_name, channel_id).Set(float64(count))
 		}
+	}
+
+	memberCountPerGuilds.Reset()
+	for guild_name, member_count := range members_count_by_guild {
+		MemberCountPerGuild(guild_name).Set(float64(member_count))
 	}
 }
 
