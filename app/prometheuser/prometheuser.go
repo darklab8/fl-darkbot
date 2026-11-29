@@ -123,8 +123,10 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 		logus.Log.CheckError(err, "prometheuser: unable to get msgs")
 
 		if ch, err := dg.GetDiscordSession().Channel(string(channel)); err == nil {
-			if guild, err := dg.GetDiscordSession().Guild(ch.GuildID); err == nil {
+			if guild, err := dg.GetDiscordSession().GuildWithCounts(ch.GuildID); err == nil {
 				members_count_by_guild[guild.Name] = guild.MemberCount
+			}
+			if guild, err := dg.GetDiscordSession().Guild(ch.GuildID); err == nil {
 				addMapGuildChannelValue(channels_count_by_guild, guild.Name, string(channel), 1)
 			}
 		}
