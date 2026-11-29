@@ -132,9 +132,16 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 			}
 		}
 	}
+	guildAppriximateMembersCount.Reset()
+	for guild, member_count := range members_count_by_guild {
+		guildAppriximateMembersCount.WithLabelValues(guild.Name, guild.ID).Set(float64(member_count))
+	}
+	guildAppriximatePressenceCount.Reset()
+	for guild, member_count := range pressence_count_by_guild {
+		guildAppriximatePressenceCount.WithLabelValues(guild.Name, guild.ID).Set(float64(member_count))
+	}
 
 	channelIDs, _ := channels.List()
-
 	for _, channel := range channelIDs {
 		_, err := dg.GetLatestMessages(channel)
 		logus.Log.CheckError(err, "prometheuser: unable to get msgs")
@@ -158,14 +165,6 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 		}
 	}
 
-	guildAppriximateMembersCount.Reset()
-	for guild, member_count := range members_count_by_guild {
-		guildAppriximateMembersCount.WithLabelValues(guild.Name, guild.ID).Set(float64(member_count))
-	}
-	guildAppriximatePressenceCount.Reset()
-	for guild, member_count := range pressence_count_by_guild {
-		guildAppriximatePressenceCount.WithLabelValues(guild.Name, guild.ID).Set(float64(member_count))
-	}
 }
 
 func Prometheuser(dg *discorder.Discorder) {
