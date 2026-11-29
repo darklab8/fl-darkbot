@@ -37,13 +37,7 @@ func Run() {
 	logus.Log.CheckFatal(err, "error opening connection,")
 	defer dg.Close()
 
-	blocked_guilds := map[string]string{
-		"1470843929464279171": "Track Bot",
-		"1475413914958434328": "Cormac's server",
-		"526391642521993216":  "The Shadow Empire",
-		"1395215599214268437": "Serveur de Yann0505",
-		"1368473453941756014": "Avon Station",
-	}
+	blocked_guilds := map[string]string{}
 
 	guilds, err := discorder.ListAllGuilds(dg)
 	for _, guild := range guilds {
