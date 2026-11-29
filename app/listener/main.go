@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/darklab8/fl-darkbot/app/consoler"
+	"github.com/darklab8/fl-darkbot/app/discorder"
 	"github.com/darklab8/fl-darkbot/app/prometheuser"
 	"github.com/darklab8/fl-darkbot/app/settings"
 	"github.com/darklab8/fl-darkbot/app/settings/logus"
@@ -35,6 +36,34 @@ func Run() {
 	err = dg.Open()
 	logus.Log.CheckFatal(err, "error opening connection,")
 	defer dg.Close()
+
+	blocked_guilds := map[string]string{
+		"1470843929464279171": "Track Bot",
+		"1475413914958434328": "Cormac's server",
+		"526391642521993216":  "The Shadow Empire",
+		"1395215599214268437": "Serveur de Yann0505",
+		"1368473453941756014": "Avon Station",
+	}
+
+	guilds, err := discorder.ListAllGuilds(dg)
+	for _, guild := range guilds {
+		if name, ok := blocked_guilds[guild.ID]; ok {
+			if err := dg.GuildLeave(guild.ID); err != nil {
+				logus.Log.CheckErrorln(err, "unable to leave blocked guild =", name)
+			} else {
+				logus.Log.Infoln("succesfully exited blocked guild =", name)
+			}
+		}
+	}
+	dg.AddHandler(func(s *discordgo.Session, g *discordgo.GuildCreate) {
+		if name, ok := blocked_guilds[g.ID]; ok {
+			if err := s.GuildLeave(g.ID); err != nil {
+				logus.Log.CheckErrorln(err, "unable to leave blocked guild =", name)
+			} else {
+				logus.Log.Infoln("succesfully exited blocked guild =", name)
+			}
+		}
+	})
 
 	logus.Log.Info("Bot is now running.  Press CTRL-C to exit.")
 	utils.SleepAwaitCtrlC()

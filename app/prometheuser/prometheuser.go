@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
 	"github.com/darklab8/fl-darkbot/app/configurator"
 	"github.com/darklab8/fl-darkbot/app/discorder"
 	"github.com/darklab8/fl-darkbot/app/settings"
@@ -24,15 +23,15 @@ var (
 	channelsPerGuilds *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "darkbot_guilds_channels_gauge",
 		Help: "The total number of channels used per guild",
-	}, []string{"guild_name", "channel_id"})
+	}, []string{"guild_name", "guild_id", "channel_id"})
 	guildAppriximateMembersCount *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "darkbot_guilds_members_approximate_total_count",
 		Help: "Member count per guild",
-	}, []string{"guild_name"})
+	}, []string{"guild_name", "guild_id"})
 	guildAppriximatePressenceCount *prometheus.GaugeVec = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "darkbot_guilds_pressence_approximate_count",
 		Help: "Member count per guild",
-	}, []string{"guild_name"})
+	}, []string{"guild_name", "guild_id"})
 
 	listenerAllowedOperations *prometheus.CounterVec = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "darkbot_listener_allowed_requests_count",
@@ -84,9 +83,6 @@ func init() {
 	)
 }
 
-func ChannelsPerGuild(GuildID string, ChannelID string) prometheus.Gauge {
-	return channelsPerGuilds.WithLabelValues(GuildID, ChannelID)
-}
 func ListenerIsAllowedOperations(GuildID string, ChannelID string, Error error, command string) prometheus.Counter {
 	var StrError string
 	if Error != nil {
@@ -106,7 +102,7 @@ func ViewerOperations(GuildID string, ChannelID string, Error error) prometheus.
 	})
 }
 
-func addMapGuildChannelValue(a_map map[string]map[string]int, guild string, channel_id string, value int) {
+func addMapGuildChannelValue(a_map map[Guild]map[string]int, guild Guild, channel_id string, value int) {
 	guild_map, ok := a_map[guild]
 
 	if !ok {
@@ -117,35 +113,22 @@ func addMapGuildChannelValue(a_map map[string]map[string]int, guild string, chan
 	guild_map[channel_id] += value
 }
 
-func listAllGuilds(s *discordgo.Session) ([]*discordgo.UserGuild, error) {
-	var all []*discordgo.UserGuild
-	afterID := ""
-	for {
-		// limit max is 200
-		page, err := s.UserGuilds(200, "", afterID, true) // true = with_counts
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, page...)
-		if len(page) < 200 {
-			break
-		}
-		afterID = page[len(page)-1].ID
-	}
-	return all, nil
+type Guild struct {
+	Name string
+	ID   string
 }
 
 func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) {
-	var members_count_by_guild map[string]int = make(map[string]int)
-	var pressence_count_by_guild map[string]int = make(map[string]int)
-	var channels_count_by_guild map[string]map[string]int = make(map[string]map[string]int)
+	var members_count_by_guild map[Guild]int = make(map[Guild]int)
+	var pressence_count_by_guild map[Guild]int = make(map[Guild]int)
+	var channels_count_by_guild map[Guild]map[string]int = make(map[Guild]map[string]int)
 
-	guilds, err := listAllGuilds(dg.GetDiscordSession())
+	guilds, err := discorder.ListAllGuilds(dg.GetDiscordSession())
 	if !logus.Log.CheckError(err, "unable to get all guilds") {
 		for _, guild := range guilds {
 			if guild, err := dg.GetDiscordSession().GuildWithCounts(guild.ID); err == nil {
-				members_count_by_guild[guild.Name] = guild.ApproximateMemberCount
-				pressence_count_by_guild[guild.Name] = guild.ApproximatePresenceCount
+				members_count_by_guild[Guild{Name: guild.Name, ID: guild.ID}] = guild.ApproximateMemberCount
+				pressence_count_by_guild[Guild{Name: guild.Name, ID: guild.ID}] = guild.ApproximatePresenceCount
 			}
 		}
 	}
@@ -158,30 +141,30 @@ func Update(dg *discorder.Discorder, channels configurator.ConfiguratorChannel) 
 
 		if ch, err := dg.GetDiscordSession().Channel(string(channel)); err == nil {
 			if guild, err := dg.GetDiscordSession().Guild(ch.GuildID); err == nil {
-				addMapGuildChannelValue(channels_count_by_guild, guild.Name, string(channel), 1)
+				addMapGuildChannelValue(channels_count_by_guild, Guild{Name: guild.Name, ID: guild.ID}, string(channel), 1)
 			}
 		}
 		if err != nil {
-			addMapGuildChannelValue(channels_count_by_guild, "unknown", string(channel), 1)
+			addMapGuildChannelValue(channels_count_by_guild, Guild{Name: "unknown", ID: "-1"}, string(channel), 1)
 		}
 
 		time.Sleep(time.Second * 3)
 	}
 
 	channelsPerGuilds.Reset()
-	for guild_name, channels := range channels_count_by_guild {
+	for guild, channels := range channels_count_by_guild {
 		for channel_id, count := range channels {
-			ChannelsPerGuild(guild_name, channel_id).Set(float64(count))
+			channelsPerGuilds.WithLabelValues(guild.Name, guild.ID, channel_id).Set(float64(count))
 		}
 	}
 
 	guildAppriximateMembersCount.Reset()
-	for guild_name, member_count := range members_count_by_guild {
-		guildAppriximateMembersCount.WithLabelValues(guild_name).Set(float64(member_count))
+	for guild, member_count := range members_count_by_guild {
+		guildAppriximateMembersCount.WithLabelValues(guild.Name, guild.ID).Set(float64(member_count))
 	}
 	guildAppriximatePressenceCount.Reset()
-	for guild_name, member_count := range pressence_count_by_guild {
-		guildAppriximatePressenceCount.WithLabelValues(guild_name).Set(float64(member_count))
+	for guild, member_count := range pressence_count_by_guild {
+		guildAppriximatePressenceCount.WithLabelValues(guild.Name, guild.ID).Set(float64(member_count))
 	}
 }
 

@@ -196,3 +196,21 @@ func (d *Discorder) SendDeduplicatedMsg(
 	logus.Log.CheckWarn(err, "failed sending message in discorder", logus.ChannelID(channel))
 	return err
 }
+
+func ListAllGuilds(s *discordgo.Session) ([]*discordgo.UserGuild, error) {
+	var all []*discordgo.UserGuild
+	afterID := ""
+	for {
+		// limit max is 200
+		page, err := s.UserGuilds(200, "", afterID, true) // true = with_counts
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < 200 {
+			break
+		}
+		afterID = page[len(page)-1].ID
+	}
+	return all, nil
+}
