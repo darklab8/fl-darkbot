@@ -18,24 +18,21 @@ type DarkbotEnv struct {
 	DarkstatApiUrl       string
 	ScrappyPlayerUrl     string
 	ScrappyBaseAttackUrl string
-
-	DiscorderBotToken string
-
-	ConfiguratorDbname string
-
-	ConsolerPrefix   string
-	ProfilingEnabled bool
+	DiscorderBotToken    string
+	ConfiguratorDbname   string
+	ConsolerPrefix       string
 
 	ScrappyLoopDelay int
 	ViewerLoopDelay  int
-	DevEnvMockApi    bool
 
 	DarkstatHost string
 	DarkstatPort int
 
+	DevEnvMockApi        bool
+	ProfilingEnabled     bool
 	PlayerViewDeprecated bool
-
-	PrometheuserOn bool
+	PrometheuserOn       bool
+	IsExperimental       bool
 }
 
 var Env DarkbotEnv
@@ -51,8 +48,10 @@ func init() {
 
 func LoadEnv(envs *enverant.Enverant) {
 	Env = DarkbotEnv{
-		UtilsEnvs:            utils_settings.GetEnvs(),
-		SlashCommandRoot:     envs.GetStrOr("LISTENER_SLASH_COMMAND_ROOT", "darkbot"),
+		UtilsEnvs:        utils_settings.GetEnvs(),
+		SlashCommandRoot: envs.GetStrOr("LISTENER_SLASH_COMMAND_ROOT", "darkbot"),
+		IsExperimental:   envs.GetBoolOr("DARKBOT_IS_EXPERIMENTAL", false),
+
 		DevEnvMockApi:        envs.GetBoolOr("DEV_ENV_MOCK_API", true),
 		DarkstatApiUrl:       envs.GetStrOr("DARKSTAT_API", "https://darkstat.dd84ai.com"),
 		ScrappyPlayerUrl:     envs.GetStrOr("SCRAPPY_PLAYER_URL", ""),

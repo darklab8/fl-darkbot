@@ -3,7 +3,7 @@ locals {
 }
 
 locals {
-  envs = {
+  envs = merge({
     SCRAPPY_PLAYER_URL    = "${var.secrets["SCRAPPY_PLAYER_URL"]}"
     SCRAPPY_BASE_URL      = "${var.secrets["SCRAPPY_BASE_URL"]}"
     DISCORDER_BOT_TOKEN   = "${var.secrets["DISCORDER_BOT_TOKEN"]}"
@@ -19,5 +19,7 @@ locals {
     UTILS_USERAGENT       = "darkwind/1.0"
     DARKBOT_DARKSTAT_HOST = "darkstat"
     DARKBOT_DARKSTAT_PORT = "8100"
-  }
+    },
+    var.is_experimental ? { "DARKBOT_IS_EXPERIMENTAL" : "true" } : {},
+  )
 }

@@ -20,4 +20,5 @@ module "darkbot" {
   debug               = false
   mode                = "swarm"
   environment         = "staging"
+  is_experimental     = true
 }

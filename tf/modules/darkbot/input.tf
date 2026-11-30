@@ -36,3 +36,7 @@ variable "environment" {
     error_message = "Invalid environment."
   }
 }
+
+variable "is_experimental" {
+  type = bool
+}

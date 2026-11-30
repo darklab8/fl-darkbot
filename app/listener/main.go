@@ -37,7 +37,9 @@ func Run() {
 	dg, err := discordgo.New("Bot " + settings.Env.DiscorderBotToken)
 	logus.Log.CheckFatal(err, "failed to init discord")
 
-	// dg.AddHandler(slashHandler) // Slash command (interactions are delivered regardless of intents).
+	if settings.Env.IsExperimental {
+		dg.AddHandler(slashHandler) // Slash command (interactions are delivered regardless of intents).
+	}
 
 	is_with_intents := true
 	if is_with_intents {
@@ -46,7 +48,9 @@ func Run() {
 		// dg.Identify.Intents |= discordgo.IntentsMessageContent // no idea if needed for sure. Seems to be not needed. May cause heartbeat exits
 	}
 
-	// dg.LogLevel = discordgo.LogDebug
+	if settings.Env.IsExperimental {
+		dg.LogLevel = discordgo.LogDebug
+	}
 	dg.AddHandler(func(s *discordgo.Session, e *discordgo.Connect) { logus.Log.Info("gateway connected") })
 	dg.AddHandler(func(s *discordgo.Session, e *discordgo.Disconnect) { logus.Log.Info("gateway disconnected") })
 	dg.AddHandler(func(s *discordgo.Session, e *discordgo.Ready) { logus.Log.Infoln("ready as", e.User.Username) })
