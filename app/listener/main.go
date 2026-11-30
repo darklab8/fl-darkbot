@@ -43,7 +43,7 @@ func Run() {
 	if is_with_intents {
 		dg.AddHandler(consolerHandler) // Legacy prefix commands. (Require intents)
 		dg.Identify.Intents = discordgo.IntentsGuildMessages
-		// dg.Identify.Intents |= discordgo.IntentsMessageContent // no idea if needed for sure. Seems to be not needed. May cause heartbeat exits
+		dg.Identify.Intents |= discordgo.IntentsMessageContent // no idea if needed for sure. Seems to be not needed. May cause heartbeat exits
 	}
 
 	// dg.LogLevel = discordgo.LogDebug
