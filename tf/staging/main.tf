@@ -21,4 +21,7 @@ module "darkbot" {
   mode                = "swarm"
   environment         = "staging"
   is_experimental     = true
+  extra_env = {
+    "LISTENER_SLASH_COMMAND_ROOT" : "darkbot-staging"
+  }
 }

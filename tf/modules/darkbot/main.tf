@@ -21,5 +21,6 @@ locals {
     DARKBOT_DARKSTAT_PORT = "8100"
     },
     var.is_experimental ? { "DARKBOT_IS_EXPERIMENTAL" : "true" } : {},
+    var.extra_env,
   )
 }

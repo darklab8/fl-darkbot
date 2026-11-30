@@ -40,3 +40,7 @@ variable "environment" {
 variable "is_experimental" {
   type = bool
 }
+
+variable "extra_env" {
+  type = map(string)
+}
