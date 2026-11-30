@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/darklab8/fl-darkbot/app/configurator"
@@ -32,6 +33,7 @@ var (
 
 	discordChunkSize = 1950 // Discord message limit is 2000 chars
 )
+var registerOnce sync.Once
 
 func Run() {
 	dg, err := discordgo.New("Bot " + settings.Env.DiscorderBotToken)
@@ -39,6 +41,9 @@ func Run() {
 
 	if settings.Env.IsExperimental {
 		dg.AddHandler(slashHandler) // Slash command (interactions are delivered regardless of intents).
+		dg.AddHandler(func(s *discordgo.Session, r *discordgo.Ready) {
+			registerOnce.Do(func() { registerSlashCommands(s) })
+		})
 	}
 
 	is_with_intents := true
@@ -62,8 +67,6 @@ func Run() {
 		err := dg.Close()
 		logus.Log.CheckError(err, "listener had to be closed")
 	}()
-
-	registerSlashCommands(dg)
 
 	blocked_guilds := map[string]string{}
 
