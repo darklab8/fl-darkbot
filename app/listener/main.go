@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/darklab8/fl-darkbot/app/configurator"
 	"github.com/darklab8/fl-darkbot/app/consoler"
 	"github.com/darklab8/fl-darkbot/app/discorder"
 	"github.com/darklab8/fl-darkbot/app/prometheuser"
@@ -22,20 +23,43 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
+var (
+	SlashCommandName   = settings.Env.SlashCommandRoot
+	slashOptionCommand = "command"
+
+	allowedRole  = "bot_controller"
+	botCreatorID = "370435997974134785"
+
+	discordChunkSize = 1950 // Discord message limit is 2000 chars
+)
+
 func Run() {
 	dg, err := discordgo.New("Bot " + settings.Env.DiscorderBotToken)
 	logus.Log.CheckFatal(err, "failed to init discord")
 
-	// Register the messageCreate func as a callback for MessageCreate events.
-	dg.AddHandler(consolerHandler)
+	dg.AddHandler(slashHandler) // Slash command (interactions are delivered regardless of intents).
 
-	// In this example, we only care about receiving message events.
-	dg.Identify.Intents = discordgo.IntentsGuildMessages
+	is_with_intents := true
+	if is_with_intents {
+		dg.AddHandler(consolerHandler) // Legacy prefix commands. (Require intents)
+		dg.Identify.Intents = discordgo.IntentsGuildMessages
+		// dg.Identify.Intents |= discordgo.IntentsMessageContent // no idea if needed for sure. Seems to be not needed. May cause heartbeat exits
+	}
+
+	// dg.LogLevel = discordgo.LogDebug
+	dg.AddHandler(func(s *discordgo.Session, e *discordgo.Connect) { logus.Log.Info("gateway connected") })
+	dg.AddHandler(func(s *discordgo.Session, e *discordgo.Disconnect) { logus.Log.Info("gateway disconnected") })
+	dg.AddHandler(func(s *discordgo.Session, e *discordgo.Ready) { logus.Log.Infoln("ready as", e.User.Username) })
 
 	// Open a websocket connection to Discord and begin listening.
 	err = dg.Open()
 	logus.Log.CheckFatal(err, "error opening connection,")
-	defer dg.Close()
+	defer func() {
+		err := dg.Close()
+		logus.Log.CheckError(err, "listener had to be closed")
+	}()
+
+	registerSlashCommands(dg)
 
 	blocked_guilds := map[string]string{}
 
@@ -64,6 +88,74 @@ func Run() {
 	logus.Log.Info("gracefully closed discord conn")
 }
 
+func registerSlashCommands(dg *discordgo.Session) {
+	commands := []*discordgo.ApplicationCommand{
+		{
+			Name:        SlashCommandName,
+			Description: "Run a darkbot command (same syntax as the text prefix commands)",
+			Options: []*discordgo.ApplicationCommandOption{
+				{
+					Type:        discordgo.ApplicationCommandOptionString,
+					Name:        slashOptionCommand,
+					Description: "Command without prefix, e.g. `base tags add foo`. Empty shows help",
+					Required:    false,
+				},
+			},
+		},
+	}
+	_, err := dg.ApplicationCommandBulkOverwrite(dg.State.User.ID, "", commands)
+	logus.Log.CheckError(err, "failed to register slash commands")
+}
+
+// authorize is shared by prefix and slash commands.
+// Returns allowed=true if the author may command the bot.
+// If not allowed, deniedMsg is non empty when the user should be told about it,
+// and empty when the request should be silently ignored.
+func authorize(
+	s *discordgo.Session,
+	guildID string,
+	channelID string,
+	authorID string,
+	member *discordgo.Member,
+) (allowed bool, deniedMsg string) {
+	guild, guildErr := s.Guild(guildID)
+
+	// If not guild, then exit
+	if guildErr != nil {
+		return false, ""
+	}
+	if member == nil {
+		return false, ""
+	}
+
+	isBotController := false
+	gildMemberRoles, err2 := s.GuildRoles(guildID)
+	if err2 == nil {
+		for _, PlayerRoleID := range member.Roles {
+			for _, GuildRole := range gildMemberRoles {
+				if GuildRole.ID == PlayerRoleID {
+					if GuildRole.Name == allowedRole {
+						isBotController = true
+					}
+				}
+			}
+		}
+	}
+
+	guild_name := guild.Name
+
+	// if not from guild owner, bot creator or person with role bot_controller, then ignore
+	if guild.OwnerID != authorID &&
+		botCreatorID != authorID &&
+		!isBotController {
+		prometheuser.ListenerIsAllowedOperations(guild_name, channelID, errors.New("not_allowed_by_listener"), "").Inc()
+		return false, fmt.Sprintf("ERR access denied. You must be server owner or person with role named '%s' in order to command me!", allowedRole)
+	}
+
+	prometheuser.ListenerIsAllowedOperations(guild_name, channelID, nil, "").Inc()
+	return true, ""
+}
+
 func allowedMessage(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 	botID := s.State.User.ID
 
@@ -75,7 +167,6 @@ func allowedMessage(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 	}
 
 	messageAuthorID := m.Author.ID
-	botCreatorID := "370435997974134785"
 
 	if !strings.HasPrefix(m.Content, fmt.Sprintf("%s ", settings.Env.ConsolerPrefix)) {
 		return false
@@ -97,52 +188,21 @@ func allowedMessage(s *discordgo.Session, m *discordgo.MessageCreate) bool {
 		return false
 	}
 
-	guild, guildErr := s.Guild(m.GuildID)
-
-	// If not guild, then exit
-	if guildErr != nil {
-		return false
+	allowed, deniedMsg := authorize(s, m.GuildID, m.ChannelID, messageAuthorID, m.Member)
+	if deniedMsg != "" {
+		s.ChannelMessageSend(m.ChannelID, deniedMsg)
 	}
-	if m.Member == nil {
-		return false
-	}
-
-	isBotController := false
-	allowed_role := "bot_controller"
-	gildMemberRoles, err2 := s.GuildRoles(m.GuildID)
-	if err2 == nil {
-		for _, PlayerRoleID := range m.Member.Roles {
-			for _, GuildRole := range gildMemberRoles {
-				if GuildRole.ID == PlayerRoleID {
-					if GuildRole.Name == allowed_role {
-						isBotController = true
-					}
-				}
-			}
-		}
-	}
-
-	var guild_name string = guild.Name
-
-	// if message not from guild owner, bot creator or person with role bot_controller, then ignore
-	if guild.OwnerID != messageAuthorID &&
-		botCreatorID != messageAuthorID &&
-		!isBotController {
-		s.ChannelMessageSend(m.ChannelID, fmt.Sprintf("ERR access denied. You must be server owner or person with role named '%s' in order to command me!", allowed_role))
-		prometheuser.ListenerIsAllowedOperations(guild_name, string(m.ChannelID), errors.New("not_allowed_by_listener"), "").Inc()
-		return false
-	}
-
-	command := ""
-
-	prometheuser.ListenerIsAllowedOperations(guild_name, string(m.ChannelID), nil, command).Inc()
-	return true
+	return allowed
 }
 
-var console *consoler.Consoler
+var configur *configurator.Configurator = configurator.NewConfigurator(settings.Dbpath)
 
 func init() {
-	console = consoler.NewConsoler(settings.Dbpath)
+}
+
+func executeConsole(cmd string, channelID types.DiscordChannelID) string {
+	console := consoler.NewConsoler(configur)
+	return console.Execute(cmd, channelID)
 }
 
 func Chunks(s string, chunkSize int) []string {
@@ -176,11 +236,11 @@ func consolerHandler(s *discordgo.Session, m *discordgo.MessageCreate) {
 	}
 
 	channelID := types.DiscordChannelID(m.ChannelID)
-	rendered := console.Execute(m.Content, channelID)
+	rendered := executeConsole(m.Content, channelID)
 
 	if rendered != "" {
 		var err error
-		chunked_strings := Chunks(rendered, 1950)
+		chunked_strings := Chunks(rendered, discordChunkSize)
 		for _, chunk_str := range chunked_strings {
 			_, err := s.ChannelMessageSend(m.ChannelID, chunk_str)
 			if err != nil {
@@ -192,4 +252,84 @@ func consolerHandler(s *discordgo.Session, m *discordgo.MessageCreate) {
 		}
 	}
 	logus.Log.Debug("consolerHandler finished", logus.ChannelID(channelID))
+}
+
+func BuildConsoleCommand(prefix string, input string) string {
+	input = strings.TrimSpace(input)
+	if input == "" {
+		input = "--help"
+	}
+	return prefix + " " + input
+}
+
+func respondEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, content string) {
+	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{
+			Content: content,
+			Flags:   discordgo.MessageFlagsEphemeral,
+		},
+	})
+	logus.Log.CheckWarn(err, "failed to send ephemeral slash response")
+}
+
+func slashHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	if i.Type != discordgo.InteractionApplicationCommand {
+		return
+	}
+	data := i.ApplicationCommandData()
+	if data.Name != SlashCommandName {
+		return
+	}
+	prometheuser.ListenerLastUpdated = time.Now()
+
+	if i.GuildID == "" || i.Member == nil || i.Member.User == nil {
+		respondEphemeral(s, i, "ERR this command works only inside a server channel")
+		return
+	}
+
+	allowed, deniedMsg := authorize(s, i.GuildID, i.ChannelID, i.Member.User.ID, i.Member)
+	if !allowed {
+		if deniedMsg == "" {
+			deniedMsg = "ERR access denied"
+		}
+		respondEphemeral(s, i, deniedMsg)
+		return
+	}
+
+	input := ""
+	for _, opt := range data.Options {
+		if opt.Name == slashOptionCommand {
+			input = opt.StringValue()
+		}
+	}
+
+	// Discord requires an answer within 3 seconds. Defer, then edit the response in place.
+	// Reply stays visible to the channel, same as with prefix commands.
+	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+	})
+	if logus.Log.CheckWarn(err, "failed to defer slash response") {
+		return
+	}
+
+	channelID := types.DiscordChannelID(i.ChannelID)
+	rendered := executeConsole(BuildConsoleCommand(settings.Env.ConsolerPrefix, input), channelID)
+	if rendered == "" {
+		rendered = "OK (no output)"
+	}
+
+	for index, chunk := range Chunks(rendered, discordChunkSize) {
+		chunk := chunk
+		var sendErr error
+		if index == 0 {
+			_, sendErr = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Content: &chunk})
+		} else {
+			_, sendErr = s.FollowupMessageCreate(i.Interaction, true, &discordgo.WebhookParams{Content: chunk})
+		}
+		if logus.Log.CheckWarn(sendErr, "failed to send slash response chunk") {
+			break
+		}
+	}
+	logus.Log.Debug("slashHandler finished", logus.ChannelID(channelID))
 }

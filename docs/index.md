@@ -42,10 +42,10 @@ Continue with checking tabs at the left, regarding each feature details.
 
 # Permissions for running
 
-- By default it is offered running by [admin invite link](https://discord.com/api/oauth2/authorize?client_id=838460303581904949&permissions=8&scope=bot). That ensures both has sufficient permissions for sure.
+- By default it is offered running by [admin invite link](https://discord.com/oauth2/authorize?client_id=838460303581904949&permissions=8&integration_type=0&scope=applications.commands+bot). That ensures both has sufficient permissions for sure.
 
 - If you don't want to run as admin, then you need to use less permissive invite, like this one offered below:
-    - Bot expects having sufficient permissions for its working, which is seeing the channel it works in, writing, editing, deleting msgs and reading msg history. [Here is non admin inviting link](https://discord.com/oauth2/authorize?client_id=838460303581904949&permissions=564034433186896&integration_type=0&scope=bot) configured for permissions that should be enough in theory:
+    - Bot expects having sufficient permissions for its working, which is seeing the channel it works in, writing, editing, deleting msgs and reading msg history. [Here is non admin inviting link](https://discord.com/oauth2/authorize?client_id=838460303581904949&permissions=4504426408836160&integration_type=0&scope=applications.commands+bot) configured for permissions that should be enough in theory:
         - Read Messages
         - Send Messages
         - Manage Messages

@@ -29,8 +29,9 @@
 
 - create your own Discord app link and invite it to some Discord server
 - If you are me, then just use your dev env inviting link you already created:
-
-  - https://discord.com/api/oauth2/authorize?client_id=1071516990348460033&permissions=8&scope=bot
+  - THIS LINK IS FOR SOFTWARE DEVELOPERS ONLY!
+  - admin: https://discord.com/oauth2/authorize?client_id=838460303581904949&permissions=8&integration_type=0&scope=applications.commands+bot
+  - not admin: https://discord.com/oauth2/authorize?client_id=1071516990348460033&permissions=4504426408836160&integration_type=0&scope=bot+applications.commands
 - Ensure you have set necessary [Environment variables](./.vscode/enverant.example.json) in your own enverant.json file or as real environment variables
   - [App specific configurations](./app/settings/main.go) can be found here.
 - Install golang of version no less than it is mention in [test.yml file](.github/workflows/test.yml)

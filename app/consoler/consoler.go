@@ -16,19 +16,15 @@ import (
 )
 
 type Consoler struct {
-	dbpath   types.Dbpath
 	params   *consoler_types.ChannelParams
 	configur *configurator.Configurator
 }
 
 func NewConsoler(
-	dbpath types.Dbpath,
+	configur *configurator.Configurator,
 ) *Consoler {
-	c := &Consoler{}
-
-	c.dbpath = dbpath
-	c.params = consoler_types.NewChannelParams("", dbpath)
-	c.configur = configurator.NewConfigurator(dbpath)
+	c := &Consoler{configur: configur}
+	c.params = consoler_types.NewChannelParams("")
 
 	return c
 }

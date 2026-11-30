@@ -14,6 +14,7 @@ import (
 type DarkbotEnv struct {
 	utils_settings.UtilsEnvs
 
+	SlashCommandRoot     string
 	DarkstatApiUrl       string
 	ScrappyPlayerUrl     string
 	ScrappyBaseAttackUrl string
@@ -51,6 +52,7 @@ func init() {
 func LoadEnv(envs *enverant.Enverant) {
 	Env = DarkbotEnv{
 		UtilsEnvs:            utils_settings.GetEnvs(),
+		SlashCommandRoot:     envs.GetStrOr("LISTENER_SLASH_COMMAND_ROOT", "darkbot"),
 		DevEnvMockApi:        envs.GetBoolOr("DEV_ENV_MOCK_API", true),
 		DarkstatApiUrl:       envs.GetStrOr("DARKSTAT_API", "https://darkstat.dd84ai.com"),
 		ScrappyPlayerUrl:     envs.GetStrOr("SCRAPPY_PLAYER_URL", ""),
